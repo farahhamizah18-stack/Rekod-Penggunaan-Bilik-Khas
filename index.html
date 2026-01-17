@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rekod Penggunaan Bilik Khas - SJKC Chi Chih</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .animate-fadeIn { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        select, input, textarea {
+            appearance: none;
+            -webkit-appearance: none;
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="module">
+        import React, { useState, useEffect, useRef, createElement } from 'https://esm.sh/react@19.2.3';
+        import { createRoot } from 'https://esm.sh/react-dom@19.2.3/client';
+        import htm from 'https://esm.sh/htm';
+        import { 
+            LayoutDashboard, 
+            PlusCircle, 
+            Users, 
+            PieChart, 
+            CheckCircle2, 
+            Send, 
+            Clock, 
+            Calendar, 
+            MapPin, 
+            User, 
+            FileText 
+        } from 'https://esm.sh/lucide-react@0.475.0';
+
+        const html = htm.bind(createElement);
+
+        // --- KONFIGURASI ---
+        const Room = {
+            SUNDUT_SAINS: 'Sudut Sains',
+            BILIK_KOMPUTER: 'Bilik Komputer',
+            BILIK_PAK1: 'Bilik PAK-1',
+            BILIK_PAK2: 'Bilik PAK-2'
+        };
+
+        const TEACHERS = [
+            "Lee Hwee Ngo", "Yong Poh Ling", "Chong Xian Wen", 
+            "Juang Kun Chang", "Liong Ai Ming", "Lim Cha Ming", 
+            "Farah Hamizah binti Samsuddin", "Normi binti Asmin", "Lim Xin Tian"
+        ];
+
+        const ROOMS = [
+            Room.SUNDUT_SAINS, Room.BILIK_KOMPUTER, 
+            Room.BILIK_PAK1, Room.BILIK_PAK2
+        ];
+
+        const GAS_URL = "https://script.google.com/macros/s/AKfycby-M__iOiKwGAgp7jEWDLMBwfVbTpnvvLRaWncYpErS09-OccZTLQI4AOuQ3Nt2rYkc/exec";
+        const SCHOOL_LOGO = "https://i.postimg.cc/Xv6nTH13/Untitled-design-(2).png";
+        const STORAGE_KEY = 'sjkc_chichih_records';
+
+        // --- SERVICES ---
+        const storageService = {
+            saveRecord: (record) => {
+                const records = storageService.getAllRecords();
+                records.unshift(record);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+            },
+            getAllRecords: () => {
+                const data = localStorage.getItem(STORAGE_KEY);
+                return data ? JSON.parse(data) : [];
+            },
+            getStats: (filter = 'daily') => {
+                const records = storageService.getAllRecords();
+                const now = new Date();
+                const todayStr = now.toISOString().split('T')[0];
+                
+                const filteredRecords = records.filter(r => {
+                    const recordDate = new Date(r.date);
+                    if (filter === 'daily') return r.date === todayStr;
+                    if (filter === 'weekly') {
+                        const lastWeek = new Date();
+                        lastWeek.setDate(now.getDate() - 7);
+                        return recordDate >= lastWeek;
+                    }
+                    if (filter === 'monthly') return recordDate.getMonth() === now.getMonth() && recordDate.getFullYear() === now.getFullYear();
+                    if (filter === 'yearly') return recordDate.getFullYear() === now.getFullYear();
+                    return true;
+                });
+
+                const byRoom = {
+                    [Room.SUNDUT_SAINS]: 0,
+                    [Room.BILIK_KOMPUTER]: 0,
+                    [Room.BILIK_PAK1]: 0,
+                    [Room.BILIK_PAK2]: 0
+                };
+
+                filteredRecords.forEach(r => {
+                    if (byRoom[r.room] !== undefined) byRoom[r.room]++;
+                });
+
+                return {
+                    total: filteredRecords.length,
+                    byRoom,
+                    recentRecords: records.slice(0, 5)
+                };
+            }
+        };
+
+        // --- COMPONENTS ---
+
+        const Dashboard = () => {
+            const [filter, setFilter] = useState('daily');
+            const [stats, setStats] = useState(storageService.getStats(filter));
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+
+            useEffect(() => {
+                setStats(storageService.getStats(filter));
+            }, [filter]);
+
+            useEffect(() => {
+                if (chartRef.current) {
+                    if (chartInstance.current) chartInstance.current.destroy();
+                    const ctx = chartRef.current.getContext('2d');
+                    if (ctx) {
+                        chartInstance.current = new Chart(ctx, {
+                            type: 'doughnut',
+                            data: {
+                                labels: Object.keys(stats.byRoom),
+                                datasets: [{
+                                    data: Object.values(stats.byRoom),
+                                    backgroundColor: ['#10b981', '#8b5cf6', '#3b82f6', '#f43f5e'],
+                                    hoverOffset: 15,
+                                    borderWidth: 0,
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: { 
+                                        position: 'bottom', 
+                                        labels: { usePointStyle: true, padding: 20, font: { size: 12, weight: '500' } } 
+                                    },
+                                    tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.9)', padding: 12, cornerRadius: 8 }
+                                },
+                                cutout: '70%'
+                            }
+                        });
+                    }
+                }
+            }, [stats]);
+
+            return html`
+                <div className="space-y-8 animate-fadeIn">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <header>
+                            <h1 className="text-2xl font-bold text-slate-800">Analisis Penggunaan</h1>
+                            <p className="text-slate-500 text-sm">Pemantauan data penggunaan bilik khas sekolah.</p>
+                        </header>
+                        <div className="flex bg-white p-1 rounded-xl shadow-sm border border-slate-100 self-start">
+                            ${['daily', 'weekly', 'monthly', 'yearly'].map((val) => html`
+                                <button
+                                    key=${val}
+                                    onClick=${() => setFilter(val)}
+                                    className=${`px-4 py-2 rounded-lg text-sm font-semibold transition-all capitalize ${
+                                        filter === val ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                >
+                                    ${val === 'daily' ? 'Harian' : val === 'weekly' ? 'Mingguan' : val === 'monthly' ? 'Bulanan' : 'Tahunan'}
+                                </button>
+                            `)}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <div className="lg:col-span-1 bg-white p-8 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center">
+                            <div className="w-full flex justify-between items-center mb-6">
+                                <h2 className="font-bold text-slate-800 flex items-center gap-2 text-base">
+                                    <${PieChart} className="w-5 h-5 text-blue-500" /> Agihan Bilik
+                                </h2>
+                                <span className="text-base font-black bg-blue-50 text-blue-700 px-4 py-2 rounded-lg border border-blue-100 shadow-sm">
+                                    Jumlah: ${stats.total}
+                                </span>
+                            </div>
+                            <div className="relative w-full h-64">
+                                <canvas ref=${chartRef}></canvas>
+                            </div>
+                        </div>
+
+                        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center">
+                                <h2 className="font-bold text-slate-800 flex items-center gap-2">
+                                    <${Users} className="w-5 h-5 text-blue-500" /> Rekod Terkini
+                                </h2>
+                                <${LayoutDashboard} className="w-5 h-5 text-slate-300" />
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left">
+                                    <thead>
+                                        <tr className="bg-slate-50 text-slate-400 text-[11px] uppercase tracking-wider">
+                                            <th className="px-6 py-4 font-bold">Guru</th>
+                                            <th className="px-6 py-4 font-bold">Bilik</th>
+                                            <th className="px-6 py-4 font-bold">Masa</th>
+                                            <th className="px-6 py-4 font-bold">Tujuan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-50">
+                                        ${stats.recentRecords.length > 0 ? (
+                                            stats.recentRecords.map((record) => html`
+                                                <tr key=${record.id} className="hover:bg-blue-50/30 transition-colors">
+                                                    <td className="px-6 py-4">
+                                                        <div className="font-semibold text-slate-800">${record.teacherName}</div>
+                                                        <div className="text-[10px] text-slate-400">${record.date}</div>
+                                                    </td>
+                                                    <td className="px-6 py-4">
+                                                        <span className=${`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase
+                                                            ${record.room === Room.SUNDUT_SAINS ? 'bg-emerald-50 text-emerald-700' : 
+                                                            record.room === Room.BILIK_KOMPUTER ? 'bg-purple-50 text-purple-700' : 
+                                                            'bg-blue-50 text-blue-700'}`}>
+                                                            ${record.room}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-4 text-xs text-slate-600 font-medium">${record.startTime} - ${record.endTime}</td>
+                                                    <td className="px-6 py-4 text-xs text-slate-500 truncate max-w-[150px]">${record.purpose}</td>
+                                                </tr>
+                                            `)
+                                        ) : html`
+                                            <tr><td colSpan="4" className="px-6 py-12 text-center text-slate-400 italic text-sm">Tiada data untuk dipaparkan.</td></tr>
+                                        `}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+
+        const RecordForm = ({ onSuccess }) => {
+            const getCurrentTime = () => {
+                const now = new Date();
+                return `${String(now.getHours()).padStart(2, '0')}:00`;
+            };
+
+            const [formData, setFormData] = useState({
+                teacherName: '',
+                room: '',
+                date: new Date().toISOString().split('T')[0],
+                startTime: getCurrentTime(),
+                endTime: '',
+                purpose: ''
+            });
+
+            const [isSubmitting, setIsSubmitting] = useState(false);
+            const [showSuccess, setShowSuccess] = useState(false);
+
+            useEffect(() => {
+                if (formData.startTime) {
+                    const [hours, minutes] = formData.startTime.split(':').map(Number);
+                    const endHours = (hours + 1) % 24;
+                    const formattedEndTime = `${String(endHours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+                    if (formData.endTime !== formattedEndTime) setFormData(prev => ({ ...prev, endTime: formattedEndTime }));
+                }
+            }, [formData.startTime]);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!formData.teacherName || !formData.room || !formData.date || !formData.startTime || !formData.endTime || !formData.purpose) {
+                    alert("Sila lengkapkan semua maklumat.");
+                    return;
+                }
+                setIsSubmitting(true);
+                const newRecord = {
+                    id: crypto.randomUUID(),
+                    ...formData,
+                    timestamp: Date.now()
+                };
+                try {
+                    await fetch(GAS_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain' },
+                        body: JSON.stringify(newRecord),
+                    });
+                    storageService.saveRecord(newRecord);
+                    setShowSuccess(true);
+                    setTimeout(() => { setShowSuccess(false); onSuccess(); }, 3000);
+                } catch (error) {
+                    console.error("Submission failed:", error);
+                    alert("Gagal menghantar ke Google Sheets. Rekod disimpan secara lokal sahaja.");
+                    storageService.saveRecord(newRecord);
+                    onSuccess();
+                } finally { setIsSubmitting(false); }
+            };
+
+            if (showSuccess) {
+                return html`
+                    <div className="bg-white p-12 rounded-3xl shadow-2xl border border-slate-100 flex flex-col items-center justify-center text-center space-y-6 animate-fadeIn">
+                        <div className="w-24 h-24 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center shadow-inner">
+                            <${CheckCircle2} className="w-14 h-14" />
+                        </div>
+                        <div>
+                            <h2 className="text-3xl font-black text-slate-800 mb-2">Berjaya Disimpan!</h2>
+                            <p className="text-slate-500 text-lg">Selamat menggunakan <span className="font-bold text-blue-600">${formData.room}</span> dengan gembira 😊</p>
+                        </div>
+                    </div>
+                `;
+            }
+
+            return html`
+                <div className="bg-white p-6 sm:p-10 rounded-3xl shadow-sm border border-slate-100 max-w-2xl mx-auto animate-fadeIn">
+                    <div className="flex items-center gap-4 mb-8">
+                        <div className="p-3 bg-blue-50 rounded-xl"><${PlusCircle} className="w-6 h-6 text-blue-600" /></div>
+                        <div>
+                            <h2 className="text-xl font-black text-slate-800 uppercase tracking-tight">Daftar Penggunaan</h2>
+                            <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.2em]">SJKC Chi Chih Digital Log</p>
+                        </div>
+                    </div>
+                    <form onSubmit=${handleSubmit} className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><${User} className="w-3.5 h-3.5" /> Nama Guru</label>
+                                <select required className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-semibold text-slate-700 cursor-pointer" value=${formData.teacherName} onChange=${(e) => setFormData({ ...formData, teacherName: e.target.value })}>
+                                    <option value="">Pilih Guru</option>
+                                    ${TEACHERS.map(t => html`<option key=${t} value=${t}>${t}</option>`)}
+                                </select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><${MapPin} className="w-3.5 h-3.5" /> Bilik Khas</label>
+                                <select required className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-semibold text-slate-700 cursor-pointer" value=${formData.room} onChange=${(e) => setFormData({ ...formData, room: e.target.value })}>
+                                    <option value="">Pilih Tempat</option>
+                                    ${ROOMS.map(r => html`<option key=${r} value=${r}>${r}</option>`)}
+                                </select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><${Calendar} className="w-3.5 h-3.5" /> Tarikh</label>
+                                <input type="date" required className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-semibold text-slate-700" value=${formData.date} onChange=${(e) => setFormData({ ...formData, date: e.target.value })} />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><${Clock} className="w-3.5 h-3.5" /> Mula</label>
+                                    <input type="time" required className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-semibold text-slate-700" value=${formData.startTime} onChange=${(e) => setFormData({ ...formData, startTime: e.target.value })} />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><${Clock} className="w-3.5 h-3.5" /> Tamat</label>
+                                    <input type="time" required className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-semibold text-slate-700" value=${formData.endTime} onChange=${(e) => setFormData({ ...formData, endTime: e.target.value })} />
+                                </div>
+                            </div>
+                        </div>
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><${FileText} className="w-3.5 h-3.5" /> Tujuan Penggunaan</label>
+                            <textarea required placeholder="Contoh: PdP Sains, Mesyuarat Panitia, Aktiviti Kelab Komputer..." className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-500/10 outline-none transition-all font-medium text-slate-700 min-h-[120px] resize-none" value=${formData.purpose} onChange=${(e) => setFormData({ ...formData, purpose: e.target.value })} />
+                        </div>
+                        <button type="submit" disabled=${isSubmitting} className=${`w-full py-5 rounded-2xl font-black text-white shadow-xl flex items-center justify-center gap-3 transition-all ${isSubmitting ? 'bg-slate-400 cursor-not-allowed shadow-none' : 'bg-blue-600 hover:bg-blue-700 hover:-translate-y-1 shadow-blue-200 active:scale-95'}`}>
+                            ${isSubmitting ? html`<div className="w-6 h-6 border-4 border-white border-t-transparent rounded-full animate-spin"></div>` : html`
+                                <${Send} className="w-5 h-5" /> Hantar Rekod ke Google Sheets
+                            `}
+                        </button>
+                    </form>
+                </div>
+            `;
+        };
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('form');
+
+            return html`
+                <div className="min-h-screen bg-slate-50 flex flex-col">
+                    <nav className="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
+                        <div className="max-w-6xl mx-auto px-4">
+                            <div className="flex justify-between h-20 items-center">
+                                <div className="flex items-center gap-4">
+                                    <img src=${SCHOOL_LOGO} alt="Logo" className="w-14 h-14 object-contain" />
+                                    <div className="border-l border-slate-200 pl-4">
+                                        <h1 className="text-sm font-black text-blue-600 leading-tight tracking-tight uppercase">REKOD PENGGUNAAN BILIK KHAS</h1>
+                                        <p className="text-lg font-bold text-slate-800 leading-tight">SJKC CHI CHIH</p>
+                                    </div>
+                                </div>
+                                <div className="flex gap-1 sm:gap-2">
+                                    <button onClick=${() => setActiveTab('dashboard')} className=${`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl font-bold transition-all text-sm sm:text-base ${activeTab === 'dashboard' ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'}`}>
+                                        <${LayoutDashboard} className="w-5 h-5" /><span className="hidden md:inline">Dashboard</span>
+                                    </button>
+                                    <button onClick=${() => setActiveTab('form')} className=${`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl font-bold transition-all text-sm sm:text-base ${activeTab === 'form' ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'}`}>
+                                        <${PlusCircle} className="w-5 h-5" /><span className="hidden md:inline">Rekod Baru</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </nav>
+                    <main className="max-w-6xl mx-auto px-4 py-8 w-full flex-grow">
+                        ${activeTab === 'dashboard' ? html`<${Dashboard} />` : html`<${RecordForm} onSuccess=${() => setActiveTab('dashboard')} />`}
+                    </main>
+                    <footer className="mt-auto border-t border-slate-200 bg-white py-8">
+                        <div className="max-w-6xl mx-auto px-4 text-center">
+                            <div className="flex flex-col items-center gap-3">
+                                <img src=${SCHOOL_LOGO} alt="Logo" className="w-8 h-8 opacity-50" />
+                                <p className="text-sm text-slate-400 font-medium">&copy; ${new Date().getFullYear()} SJKC Chi Chih. Sistem Pendigitalan Bilik Khas.</p>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            `;
+        };
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(createElement(App));
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
